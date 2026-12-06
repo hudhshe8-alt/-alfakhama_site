@@ -21,6 +21,10 @@ function App(){
   const [email,setEmail]=useState('');
   const [password,setPassword]=useState('');
 
+  const [recoveryMode,setRecoveryMode]=useState(false);
+  const [newPassword,setNewPassword]=useState('');
+  const [confirmPassword,setConfirmPassword]=useState('');
+
   const [tab,setTab]=useState('orders');
   const [marketers,setMarketers]=useState([]);
   const [orders,setOrders]=useState([]);
@@ -48,7 +52,7 @@ function App(){
 
   const msg=t=>{
     setNotice(t);
-    setTimeout(()=>setNotice(''),4000);
+    setTimeout(()=>setNotice(''),5000);
   };
 
   const load=async(activeRole=role,activeProfile=profile)=>{
@@ -90,10 +94,18 @@ function App(){
 
     db.auth.getSession().then(({data})=>{
       setSession(data.session);
+
+      if(window.location.hash.includes('type=recovery')){
+        setRecoveryMode(true);
+      }
     });
 
     const {data:{subscription}}=db.auth.onAuthStateChange((_event,s)=>{
       setSession(s);
+
+      if(_event==='PASSWORD_RECOVERY'){
+        setRecoveryMode(true);
+      }
     });
 
     return ()=>subscription.unsubscribe();
@@ -170,6 +182,91 @@ function App(){
       paid,
       left:comm-paid
     };
+  };
+
+  // استعادة كلمة المرور عبر البريد
+  const sendReset=async()=>{
+    if(!email.trim()){
+      return msg('أدخل بريد الإدارة أولاً');
+    }
+
+    setBusy(true);
+
+    const {error}=await db.auth.resetPasswordForEmail(
+      email.trim().toLowerCase(),
+      {
+        redirectTo:window.location.origin+window.location.pathname
+      }
+    );
+
+    setBusy(false);
+
+    if(error)return msg('تعذر إرسال الرابط: '+error.message);
+
+    msg('تم إرسال رابط استعادة كلمة المرور إلى بريدك');
+  };
+
+  // حفظ كلمة المرور الجديدة
+  const saveNewPassword=async e=>{
+    e.preventDefault();
+
+    if(newPassword.length<8){
+      return msg('كلمة المرور يجب أن تكون 8 أحرف على الأقل');
+    }
+
+    if(newPassword!==confirmPassword){
+      return msg('كلمتا المرور غير متطابقتين');
+    }
+
+    setBusy(true);
+
+    const {error}=await db.auth.updateUser({
+      password:newPassword
+    });
+
+    setBusy(false);
+
+    if(error)return msg('تعذر تغيير كلمة المرور: '+error.message);
+
+    setNewPassword('');
+    setConfirmPassword('');
+    setRecoveryMode(false);
+
+    window.history.replaceState(
+      {},
+      document.title,
+      window.location.pathname
+    );
+
+    msg('تم تغيير كلمة المرور بنجاح');
+  };
+
+  // تغيير كلمة المرور من داخل الإدارة
+  const changeAdminPassword=async e=>{
+    e.preventDefault();
+
+    if(newPassword.length<8){
+      return msg('كلمة المرور يجب أن تكون 8 أحرف على الأقل');
+    }
+
+    if(newPassword!==confirmPassword){
+      return msg('كلمتا المرور غير متطابقتين');
+    }
+
+    setBusy(true);
+
+    const {error}=await db.auth.updateUser({
+      password:newPassword
+    });
+
+    setBusy(false);
+
+    if(error)return msg('تعذر تغيير كلمة المرور: '+error.message);
+
+    setNewPassword('');
+    setConfirmPassword('');
+
+    msg('تم تغيير كلمة مرور الإدارة بنجاح');
   };
 
   const doLogin=async e=>{
@@ -354,12 +451,52 @@ function App(){
     </main>;
   }
 
+  // صفحة إعادة تعيين كلمة المرور
+  if(recoveryMode){
+    return <main className="shell login">
+      <h1>الفخامة <em>للمجوهرات</em></h1>
+      <section className="panel">
+        <h2>إعادة تعيين كلمة المرور</h2>
+
+        {notice&&<div className="notice">{notice}</div>}
+
+        <form onSubmit={saveNewPassword}>
+          <label>كلمة المرور الجديدة
+            <input
+              type="password"
+              value={newPassword}
+              onChange={e=>setNewPassword(e.target.value)}
+              minLength="8"
+              required
+            />
+          </label>
+
+          <label>تأكيد كلمة المرور
+            <input
+              type="password"
+              value={confirmPassword}
+              onChange={e=>setConfirmPassword(e.target.value)}
+              minLength="8"
+              required
+            />
+          </label>
+
+          <button disabled={busy}>
+            {busy?'جارٍ الحفظ...':'حفظ كلمة المرور الجديدة'}
+          </button>
+        </form>
+      </section>
+    </main>;
+  }
+
   if(!session){
     return <main className="shell login">
       <h1>الفخامة <em>للمجوهرات</em></h1>
       <section className="panel">
         <h2>دخول الإدارة والمسوقات</h2>
+
         {notice&&<div className="notice">{notice}</div>}
+
         <form onSubmit={doLogin}>
           <label>البريد الإلكتروني أو كود الدخول
             <input
@@ -369,6 +506,7 @@ function App(){
               required
             />
           </label>
+
           <label>كلمة المرور
             <input
               type="password"
@@ -377,7 +515,17 @@ function App(){
               required
             />
           </label>
+
           <button>دخول</button>
+
+          <button
+            type="button"
+            className="ghost"
+            onClick={sendReset}
+            disabled={busy}
+          >
+            {busy?'جارٍ الإرسال...':'نسيت كلمة المرور؟'}
+          </button>
         </form>
       </section>
     </main>;
@@ -395,6 +543,7 @@ function App(){
         <h1>الفخامة <em>للمجوهرات</em></h1>
         <p>{role==='admin'?'لوحة إدارة المسوقين والعمولات':'حساب المسوقة: '+(profile?.name||'')}</p>
       </div>
+
       <button className="ghost" onClick={()=>db.auth.signOut()}>
         خروج
       </button>
@@ -411,12 +560,45 @@ function App(){
 
     {role==='admin' && <>
       <nav>
-        {[['orders','الطلبيات'],['marketers','المسوقون'],['payments','الدفعات']].map(([v,t])=>
+        {[['orders','الطلبيات'],['marketers','المسوقون'],['payments','الدفعات'],['settings','الإعدادات']].map(([v,t])=>
           <button key={v} className={tab===v?'active':''} onClick={()=>setTab(v)}>
             {t}
           </button>
         )}
       </nav>
+
+      {tab==='settings' && <>
+        <section className="panel">
+          <h2>إعدادات الإدارة</h2>
+          <h3>تغيير كلمة المرور</h3>
+
+          <form onSubmit={changeAdminPassword}>
+            <label>كلمة المرور الجديدة
+              <input
+                type="password"
+                value={newPassword}
+                onChange={e=>setNewPassword(e.target.value)}
+                minLength="8"
+                required
+              />
+            </label>
+
+            <label>تأكيد كلمة المرور الجديدة
+              <input
+                type="password"
+                value={confirmPassword}
+                onChange={e=>setConfirmPassword(e.target.value)}
+                minLength="8"
+                required
+              />
+            </label>
+
+            <button disabled={busy}>
+              {busy?'جارٍ الحفظ...':'حفظ كلمة المرور الجديدة'}
+            </button>
+          </form>
+        </section>
+      </>}
 
       {tab==='marketers' && <>
         <section className="panel">
