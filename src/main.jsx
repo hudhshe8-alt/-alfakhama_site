@@ -289,23 +289,68 @@ function App(){
     }
   };
 
-  const addMarketer=async e=>{
-    e.preventDefault();
 
-    if(!name.trim() || !loginCode.trim() || !marketerPassword){
-      return msg('أدخل الاسم وكود الدخول وكلمة المرور');
+const addMarketer = async e => {
+  e.preventDefault();
+
+  if (!name.trim() || !loginCode.trim() || !marketerPassword) {
+    return msg('أدخل الاسم وكود الدخول وكلمة المرور');
+  }
+
+  if (!db) return msg('تعذر الاتصال بقاعدة البيانات');
+
+  setBusy(true);
+
+  try {
+    const { data: sessionData, error: sessionError } =
+      await db.auth.getSession();
+
+    if (sessionError || !sessionData.session) {
+      setBusy(false);
+      return msg('انتهت جلسة الإدارة، سجّل الدخول من جديد');
     }
 
-    setBusy(true);
-
-    const {data,error}=await db.functions.invoke('rapid-function',{
-      body:{
-        name:name.trim(),
-        phone:phone.trim(),
-        login_code:loginCode.trim(),
-        password:marketerPassword
+    const { data, error } = await db.functions.invoke(
+      'rapid-function',
+      {
+        body: {
+          name: name.trim(),
+          phone: phone.trim(),
+          login_code: loginCode.trim(),
+          password: marketerPassword
+        },
+        headers: {
+          Authorization: `Bearer ${sessionData.session.access_token}`
+        }
       }
-    });
+    );
+
+    setBusy(false);
+
+    if (error) {
+      console.error('Create marketer error:', error);
+      return msg('تعذر إنشاء الحساب: ' + error.message);
+    }
+
+    if (!data?.success) {
+      return msg(data?.error || data?.message || 'تعذر إنشاء الحساب');
+    }
+
+    msg('تم إنشاء حساب المسوقة بنجاح');
+
+    setName('');
+    setPhone('');
+    setLoginCode('');
+    setMarketerPassword('');
+
+    await load();
+  } catch (err) {
+    setBusy(false);
+    msg('حدث خطأ: ' + err.message);
+  }
+};
+
+    
 
     setBusy(false);
 
