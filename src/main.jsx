@@ -20,6 +20,8 @@ function App(){
 
   const [name,setName]=useState('');
   const [phone,setPhone]=useState('');
+  const [loginCode,setLoginCode]=useState('');
+const [marketerPassword,setMarketerPassword]=useState('');
   const [marketer,setMarketer]=useState('');
   const [product,setProduct]=useState('');
   const [sale,setSale]=useState('');
@@ -78,6 +80,35 @@ function App(){
   };
 
   const addMarketer=async e=>{
+  e.preventDefault();
+
+  if(!name.trim() || !loginCode.trim() || !marketerPassword){
+    return msg('أدخل الاسم وكود الدخول وكلمة المرور');
+  }
+
+  setBusy(true);
+
+  const {data,error}=await db.functions.invoke('rapid-function',{
+    body:{
+      name:name.trim(),
+      phone:phone.trim(),
+      login_code:loginCode.trim(),
+      password:marketerPassword
+    }
+  });
+
+  setBusy(false);
+
+  if(error)return msg('تعذر إنشاء الحساب: '+error.message);
+  if(data?.error)return msg(data.error);
+
+  setName('');
+  setPhone('');
+  setLoginCode('');
+  setMarketerPassword('');
+  msg('تم إنشاء حساب المسوقة بنجاح');
+  load();
+};
     e.preventDefault();
     if(!name.trim())return;
     const {error}=await db.from('marketers').insert({
@@ -184,10 +215,16 @@ function App(){
       <section className="panel">
         <h2>إضافة مسوق</h2>
         <form className="inline" onSubmit={addMarketer}>
-          <input placeholder="اسم المسوق" value={name} onChange={e=>setName(e.target.value)} required/>
-          <input placeholder="رقم الهاتف (اختياري)" value={phone} onChange={e=>setPhone(e.target.value)}/>
-          <button>إضافة</button>
-        </form>
+  <input placeholder="اسم المسوقة" value={name} onChange={e=>setName(e.target.value)} required/>
+  <input placeholder="رقم الهاتف" value={phone} onChange={e=>setPhone(e.target.value)}/>
+  <input placeholder="كود الدخول" value={loginCode} onChange={e=>setLoginCode(e.target.value)} required/>
+  <input type="password" placeholder="كلمة المرور" value={marketerPassword} onChange={e=>setMarketerPassword(e.target.value)} required/>
+  <button disabled={busy}>إنشاء حساب المسوقة</button>
+</form>
+          
+          
+          
+        
       </section>
       <section className="panel">
         <h2>كشف المسوقين</h2>
