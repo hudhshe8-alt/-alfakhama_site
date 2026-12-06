@@ -130,28 +130,41 @@ const [marketerPassword,setMarketerPassword]=useState('');
   if(error)return msg('تعذر إنشاء الحساب: '+error.message);
   if(data?.error)return msg(data.error);
 
-  setName('');
+    setName('');
   setPhone('');
   setLoginCode('');
   setMarketerPassword('');
   msg('تم إنشاء حساب المسوقة بنجاح');
   load();
 };
-    e.preventDefault();
-    if(!name.trim())return;
-    const {error}=await db.from('marketers').insert({
-      name:name.trim(),
-      phone:phone.trim()
-    });
-    if(error)msg(error.message);
-    else{
-      setName('');
-      setPhone('');
-      msg('تمت إضافة المسوق');
-      load();
-    }
-  };
 
+const addOrder=async e=>{
+  e.preventDefault();
+  const s=Number(sale);
+  const c=Number(commission);
+
+  if(!marketer||!product.trim()||s<=0||commission===''||c<0||c>s){
+    return msg('راجع قيمة البيع والعمولة بالدينار');
+  }
+
+  const {error}=await db.from('orders').insert({
+    marketer_id:marketer,
+    product:product.trim(),
+    sale_amount:s,
+    commission_rate:0,
+    commission_amount:c,
+    order_date:date
+  });
+
+  if(error)msg(error.message);
+  else{
+    setProduct('');
+    setSale('');
+    setCommission('');
+    msg('تم تسجيل الطلبية والعمولة بالدينار');
+    load();
+  }
+};
   
     e.preventDefault();
     const s=Number(sale);
