@@ -216,7 +216,7 @@ const [marketerPassword,setMarketerPassword]=useState('');
 
   if(!db)return <main className="shell"><h1>الفخامة <em>للمجوهرات</em></h1><section className="panel"><h2>خطوة الإعداد مطلوبة</h2><p>راجع إعدادات Supabase.</p></section></main>;
 
-  if(!session)return <main className="shell login"><h1>الفخامة <em>للمجوهرات</em></h1><section className="panel"><h2>دخول الإدارة</h2><form onSubmit={doLogin}><label>البريد الإلكتروني<input type="text" placeholder="البريد الإلكتروني أو كود الدخول" value={email} onChange={e=>setEmail(e.target.value)} required/></label><label>كلمة المرور<input type="password" value={password} onChange={e=>setPassword(e.target.value)} required/></label><button>دخول</button></form><small>الدخول مخصص لحساب الإدارة.</small></section></main>;
+  if(!session)return <main className="shell login"><h1>الفخامة <em>للمجوهرات</em></h1><section className="panel"><h2>دخول الإدارة</h2><form onSubmit={doLogin}><label><label>البريد الإلكتروني أو كود الدخول<input type="text" placeholder="أدخل البريد أو كود المسوقة" value={email} onChange={e=>setEmail(e.target.value)} required/></label><label>كلمة المرور<input type="password" value={password} onChange={e=>setPassword(e.target.value)} required/></label><button>دخول</button></form><small>الدخول مخصص لحساب الإدارة.</small></section></main>;
 
   return <main className="shell">
     <header>
