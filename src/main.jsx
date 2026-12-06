@@ -329,10 +329,16 @@ const addMarketer = async e => {
     setBusy(false);
 
     if (error) {
-      console.error('Create marketer error:', error);
-      return msg('تعذر إنشاء الحساب: ' + error.message);
-    }
+  let details = error.message;
 
+  try {
+    const result = await error.context.json();
+    details = result.error || result.message || JSON.stringify(result);
+  } catch (e) {}
+
+  setBusy(false);
+  return msg('سبب الخطأ: ' + details);
+}
     if (!data?.success) {
       return msg(data?.error || data?.message || 'تعذر إنشاء الحساب');
     }
