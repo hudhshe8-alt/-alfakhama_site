@@ -73,6 +73,34 @@ const [marketerPassword,setMarketerPassword]=useState('');
   },[orders,payments]);
 
   const doLogin=async e=>{
+  e.preventDefault();
+  if(!db)return msg('يلزم إعداد قاعدة البيانات أولاً');
+
+  const identifier=email.trim().toLowerCase();
+  const loginEmail=identifier.includes('@')
+    ? identifier
+    : `${identifier}@marketers.invalid`;
+
+  const {data,error}=await db.auth.signInWithPassword({
+    email:loginEmail,
+    password
+  });
+
+  if(error)return msg('كود الدخول أو كلمة المرور غير صحيحة');
+
+  if(data.user.id !== '710cd535-ef6a-426c-8a8d-5556d5ad903f'){
+    const {data:profile,error:profileError}=await db
+      .from('marketers')
+      .select('id,is_active')
+      .eq('user_id',data.user.id)
+      .maybeSingle();
+
+    if(profileError || !profile || !profile.is_active){
+      await db.auth.signOut();
+      return msg('هذا الحساب غير مفعّل أو غير مسجل كمسوق');
+    }
+  }
+};
     e.preventDefault();
     if(!db)return msg('يلزم إعداد قاعدة البيانات أولاً');
     const {error}=await db.auth.signInWithPassword({email,password});
@@ -124,7 +152,7 @@ const [marketerPassword,setMarketerPassword]=useState('');
     }
   };
 
-  const addOrder=async e=>{
+  
     e.preventDefault();
     const s=Number(sale);
     const c=Number(commission);
@@ -188,7 +216,7 @@ const [marketerPassword,setMarketerPassword]=useState('');
 
   if(!db)return <main className="shell"><h1>الفخامة <em>للمجوهرات</em></h1><section className="panel"><h2>خطوة الإعداد مطلوبة</h2><p>راجع إعدادات Supabase.</p></section></main>;
 
-  if(!session)return <main className="shell login"><h1>الفخامة <em>للمجوهرات</em></h1><section className="panel"><h2>دخول الإدارة</h2><form onSubmit={doLogin}><label>البريد الإلكتروني<input type="email" value={email} onChange={e=>setEmail(e.target.value)} required/></label><label>كلمة المرور<input type="password" value={password} onChange={e=>setPassword(e.target.value)} required/></label><button>دخول</button></form><small>الدخول مخصص لحساب الإدارة.</small></section></main>;
+  if(!session)return <main className="shell login"><h1>الفخامة <em>للمجوهرات</em></h1><section className="panel"><h2>دخول الإدارة</h2><form onSubmit={doLogin}><label>البريد الإلكتروني<input type="text" placeholder="البريد الإلكتروني أو كود الدخول" value={email} onChange={e=>setEmail(e.target.value)} required/></label><label>كلمة المرور<input type="password" value={password} onChange={e=>setPassword(e.target.value)} required/></label><button>دخول</button></form><small>الدخول مخصص لحساب الإدارة.</small></section></main>;
 
   return <main className="shell">
     <header>
