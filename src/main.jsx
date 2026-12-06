@@ -304,6 +304,7 @@ const addMarketer = async e => {
   try {
     const { data: sessionData, error: sessionError } =
       await db.auth.getSession();
+    console.log("ADMIN SESSION:", sessionData.session?.user?.id);
 
     if (sessionError || !sessionData.session) {
       setBusy(false);
