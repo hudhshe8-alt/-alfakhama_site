@@ -273,20 +273,44 @@ function App(){
 const doLogin = async e => {
   e.preventDefault();
 
-  if (!db) return msg('يلزم إعداد قاعدة البيانات أولاً');
+  if (!db) {
+    return msg('يلزم إعداد قاعدة البيانات أولاً');
+  }
 
   const identifier = email.trim().toLowerCase();
 
+  // تنظيف كود المسوقة بنفس طريقة إنشاء الحساب
+  const safeCode = identifier.replace(/[^a-z0-9]/g, '');
+
   const loginEmail = identifier.includes('@')
     ? identifier
-    : `marketer${identifier}@gmail.com`;
+    : safeCode
+      ? `marketer${safeCode}@gmail.com`
+      : '';
+
+  if (!loginEmail) {
+    return msg('كود الدخول غير صالح');
+  }
 
   setBusy(true);
 
-  const { error } = await db.auth.signInWithPassword({
-    email: loginEmail,
-    password
-  });
+  try {
+    const { error } = await db.auth.signInWithPassword({
+      email: loginEmail,
+      password: password
+    });
+
+    if (error) {
+      msg('كود الدخول أو كلمة المرور غير صحيحة');
+    }
+
+  } catch (error) {
+    msg('حدث خطأ أثناء تسجيل الدخول: ' + error.message);
+
+  } finally {
+    setBusy(false);
+  }
+};
 
   setBusy(false);
 
