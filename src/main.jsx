@@ -269,25 +269,31 @@ function App(){
     msg('تم تغيير كلمة مرور الإدارة بنجاح');
   };
 
-  const doLogin=async e=>{
-    e.preventDefault();
+  
+const doLogin = async e => {
+  e.preventDefault();
 
-    if(!db)return msg('يلزم إعداد قاعدة البيانات أولاً');
+  if (!db) return msg('يلزم إعداد قاعدة البيانات أولاً');
 
-    const identifier=email.trim().toLowerCase();
-    const loginEmail=identifier.includes('@')
-      ? identifier
-      : `${identifier}@marketers.invalid`;
+  const identifier = email.trim().toLowerCase();
 
-    const {error}=await db.auth.signInWithPassword({
-      email:loginEmail,
-      password
-    });
+  const loginEmail = identifier.includes('@')
+    ? identifier
+    : `marketer${identifier}@gmail.com`;
 
-    if(error){
-      msg('كود الدخول أو كلمة المرور غير صحيحة');
-    }
-  };
+  setBusy(true);
+
+  const { error } = await db.auth.signInWithPassword({
+    email: loginEmail,
+    password
+  });
+
+  setBusy(false);
+
+  if (error) {
+    msg('كود الدخول أو كلمة المرور غير صحيحة');
+  }
+};
 
 
 const addMarketer = async e => {
