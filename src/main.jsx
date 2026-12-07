@@ -1,4 +1,3 @@
-
 import React, {useState, useEffect, useMemo} from 'react';
 import {createRoot} from 'react-dom/client';
 import {createClient} from '@supabase/supabase-js';
@@ -312,13 +311,6 @@ const doLogin = async e => {
   }
 };
 
-  setBusy(false);
-
-  if (error) {
-    msg('كود الدخول أو كلمة المرور غير صحيحة');
-  }
-};
-
 
 const addMarketer = async e => {
   e.preventDefault();
@@ -386,22 +378,6 @@ const addMarketer = async e => {
     msg('حدث خطأ: ' + err.message);
   }
 };
-
-    
-
-    setBusy(false);
-
-    if(error)return msg('تعذر إنشاء الحساب: '+error.message);
-    if(data?.error)return msg(data.error);
-
-    setName('');
-    setPhone('');
-    setLoginCode('');
-    setMarketerPassword('');
-
-    msg('تم إنشاء حساب المسوقة بنجاح');
-    load('admin',null);
-  };
 
   const addOrder=async e=>{
     e.preventDefault();
@@ -513,14 +489,19 @@ const addMarketer = async e => {
   };
 
   const remove=async(table,id)=>{
-    if(!confirm('متأكد من الحذف؟'))return;
-
-    const {error}=await db.from(table).delete().eq('id',id);
-
-    if(error)return msg(error.message);
-
-    msg('تم الحذف');
-    load('admin',null);
+    const label = table==='marketers' ? 'المسوقة وكل طلبياتها ودفعاتها المرتبطة' : table==='orders' ? 'الطلبية' : 'الدفعة';
+    if(!confirm(`هل أنت متأكد من حذف ${label} نهائياً؟`))return;
+    setBusy(true);
+    try {
+      const {error}=await db.from(table).delete().eq('id',id);
+      if(error) throw error;
+      msg(table==='marketers' ? 'تم حذف المسوقة وسجلاتها المرتبطة' : table==='orders' ? 'تم حذف الطلبية' : 'تم حذف الدفعة');
+      await load('admin',null);
+    } catch(error) {
+      msg('تعذر الحذف: '+(error.message||'حدث خطأ غير معروف'));
+    } finally {
+      setBusy(false);
+    }
   };
 
   if(!db){
@@ -707,9 +688,12 @@ const addMarketer = async e => {
                 <small>عمولة: {money(s.comm)} · مدفوع: {money(s.paid)} · متبقي: {money(s.left)}</small>
                 <small>الحالة: {m.is_active?'مفعّلة':'موقوفة'}</small>
               </div>
-              <button className="ghost" onClick={()=>toggleMarketer(m)}>
-                {m.is_active?'إيقاف':'تفعيل'}
-              </button>
+              <div className="inline">
+                <button className="ghost" onClick={()=>toggleMarketer(m)} disabled={busy}>
+                  {m.is_active?'إيقاف':'تفعيل'}
+                </button>
+                <button className="danger" onClick={()=>remove('marketers',m.id)} disabled={busy}>حذف المسوقة</button>
+              </div>
             </div>;
           })}
           {!marketers.length&&<p>لا توجد مسوقات.</p>}
@@ -733,10 +717,13 @@ const addMarketer = async e => {
                 {o.status==='rejected'&&<small>سبب الرفض: {o.rejection_reason||'غير محدد'}</small>}
                 {o.status==='approved'&&<small>العمولة المعتمدة: {money(o.commission_amount)}</small>}
               </div>
-              {o.status==='pending'&&<div className="inline">
-                <button onClick={()=>approveOrder(o)}>اعتماد</button>
-                <button className="danger" onClick={()=>rejectOrder(o)}>رفض</button>
-              </div>}
+              <div className="inline">
+                {o.status==='pending'&&<>
+                  <button onClick={()=>approveOrder(o)} disabled={busy}>اعتماد</button>
+                  <button className="danger" onClick={()=>rejectOrder(o)} disabled={busy}>رفض</button>
+                </>}
+                <button className="danger" onClick={()=>remove('orders',o.id)} disabled={busy}>حذف الطلبية</button>
+              </div>
             </div>;
           })}
           {!orders.length&&<p>لا توجد طلبيات.</p>}
