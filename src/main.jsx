@@ -454,7 +454,7 @@ const addMarketer = async e => {
         approved_by:ADMIN_ID
       })
       .eq('id',o.id);
-
+await sendSiteNotification("تم اعتماد طلبية", `تم اعتماد طلبية ${o.product} للزبون ${o.customer_name}`);
     if(error)return msg('تعذر اعتماد الطلبية: '+error.message);
 
     msg('تم اعتماد الطلبية والعمولة');
@@ -474,7 +474,7 @@ const addMarketer = async e => {
       .eq('id',o.id);
 
     if(error)return msg('تعذر رفض الطلبية: '+error.message);
-
+await sendSiteNotification("تم رفض طلبية", `تم رفض طلبية ${o.product} للزبون ${o.customer_name}`);
     msg('تم رفض الطلبية');
     load('admin',null);
   };
@@ -501,6 +501,7 @@ const addMarketer = async e => {
     if(error)return msg('تعذر تسجيل الدفعة: '+error.message);
 
     setPayAmount('');
+    await sendSiteNotification("دفعة جديدة", `تم تسجيل دفعة بقيمة ${money(amount)} للمسوقة ${marketers.find(m=>m.id===payMarketer)?.name||''}`);
     msg('تم تسجيل الدفعة');
     load('admin',null);
   };
