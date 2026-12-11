@@ -1,3 +1,4 @@
+
 import React, {useState, useEffect, useMemo} from 'react';
 import {createRoot} from 'react-dom/client';
 import {createClient} from '@supabase/supabase-js';
@@ -9,32 +10,54 @@ const db = url && key ? createClient(url,key) : null;
 
 const ADMIN_ID = '710cd535-ef6a-426c-8a8d-5556d5ad903f';
 
+const VAPID_PUBLIC_KEY =
+  'BAfbAnB-QLVPDXcaKq0uJy3DlAWX8SEX1qB4obGRCm1aqKZ_saOylOt3-D_6QThHBnMQKv4kFZbkhUITazJAnOA';
+
 async function sendSiteNotification(title, message) {
   try {
-    const { data } = await db.auth.getSession();
+    if (!db) return;
+
+    const {data} = await db.auth.getSession();
     const token = data?.session?.access_token;
 
     if (!token) return;
 
-    await fetch(
+    const response = await fetch(
       `${url}/functions/v1/site-notifications`,
       {
-        method: "POST",
+        method: 'POST',
         headers: {
-          "Content-Type": "application/json",
-          "apikey": key,
-          "Authorization": `Bearer ${token}`,
+          'Content-Type': 'application/json',
+          'apikey': key,
+          'Authorization': `Bearer ${token}`,
         },
         body: JSON.stringify({
-          action: "notify",
+          action: 'notify',
           title,
           message,
         }),
       }
     );
+
+    if (!response.ok) {
+      console.error('Notification request failed:', await response.text());
+    }
   } catch (error) {
-    console.error("Notification error:", error);
+    console.error('Notification error:', error);
   }
+}
+
+function urlBase64ToUint8Array(base64String) {
+  const padding = '='.repeat((4 - base64String.length % 4) % 4);
+  const base64 = (base64String + padding)
+    .replace(/-/g, '+')
+    .replace(/_/g, '/');
+
+  const rawData = window.atob(base64);
+
+  return Uint8Array.from(
+    Array.from(rawData).map(char => char.charCodeAt(0))
+  );
 }
 
 const money = n =>
@@ -76,10 +99,88 @@ function App(){
 
   const [notice,setNotice]=useState('');
   const [busy,setBusy]=useState(false);
+  const [pushStatus,setPushStatus]=useState('لم يتم تفعيل الإشعارات');
 
   const msg=t=>{
     setNotice(t);
     setTimeout(()=>setNotice(''),5000);
+  };
+
+  // تفعيل إشعارات هاتف الإدارة
+  const enablePush = async () => {
+    try {
+      if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+        return msg('الإشعارات غير مدعومة في هذا المتصفح');
+      }
+
+      if (!('Notification' in window)) {
+        return msg('إشعارات الهاتف غير مدعومة');
+      }
+
+      if (!db) {
+        return msg('تعذر الاتصال بقاعدة البيانات');
+      }
+
+      const {data: sessionData} = await db.auth.getSession();
+      const token = sessionData?.session?.access_token;
+
+      if (!token) {
+        return msg('يرجى تسجيل الدخول أولاً');
+      }
+
+      if (Notification.permission === 'denied') {
+        return msg('الإشعارات مرفوضة. فعّلها من إعدادات الهاتف');
+      }
+
+      const permission = await Notification.requestPermission();
+
+      if (permission !== 'granted') {
+        return msg('لم يتم السماح بالإشعارات');
+      }
+
+      const swUrl = new URL('sw.js', window.location.href);
+      const registration = await navigator.serviceWorker.register(swUrl);
+
+      await navigator.serviceWorker.ready;
+
+      let subscription = await registration.pushManager.getSubscription();
+
+      if (!subscription) {
+        subscription = await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY)
+        });
+      }
+
+      const response = await fetch(
+        `${url}/functions/v1/site-notifications`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'apikey': key,
+            'Authorization': `Bearer ${token}`
+          },
+          body: JSON.stringify({
+            action: 'subscribe',
+            subscription
+          })
+        }
+      );
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.error || 'تعذر حفظ اشتراك الهاتف');
+      }
+
+      setPushStatus('تم تفعيل الإشعارات بنجاح');
+      msg('تم تفعيل إشعارات الهاتف بنجاح');
+
+    } catch (error) {
+      console.error('Push activation error:', error);
+      msg('تعذر تفعيل الإشعارات: ' + error.message);
+    }
   };
 
   const load=async(activeRole=role,activeProfile=profile)=>{
@@ -296,116 +397,118 @@ function App(){
     msg('تم تغيير كلمة مرور الإدارة بنجاح');
   };
 
-  
-const doLogin = async e => {
-  e.preventDefault();
+  const doLogin = async e => {
+    e.preventDefault();
 
-  if (!db) {
-    return msg('يلزم إعداد قاعدة البيانات أولاً');
-  }
-
-  const identifier = email.trim().toLowerCase();
-
-  // تنظيف كود المسوقة بنفس طريقة إنشاء الحساب
-  const safeCode = identifier.replace(/[^a-z0-9]/g, '');
-
-  const loginEmail = identifier.includes('@')
-    ? identifier
-    : safeCode
-      ? `marketer${safeCode}@gmail.com`
-      : '';
-
-  if (!loginEmail) {
-    return msg('كود الدخول غير صالح');
-  }
-
-  setBusy(true);
-
-  try {
-    const { error } = await db.auth.signInWithPassword({
-      email: loginEmail,
-      password: password
-    });
-
-    if (error) {
-      msg('كود الدخول أو كلمة المرور غير صحيحة');
+    if (!db) {
+      return msg('يلزم إعداد قاعدة البيانات أولاً');
     }
 
-  } catch (error) {
-    msg('حدث خطأ أثناء تسجيل الدخول: ' + error.message);
+    const identifier = email.trim().toLowerCase();
+    const safeCode = identifier.replace(/[^a-z0-9]/g, '');
 
-  } finally {
-    setBusy(false);
-  }
-};
+    const loginEmail = identifier.includes('@')
+      ? identifier
+      : safeCode
+        ? `marketer${safeCode}@gmail.com`
+        : '';
 
-
-const addMarketer = async e => {
-  e.preventDefault();
-
-  if (!name.trim() || !loginCode.trim() || !marketerPassword) {
-    return msg('أدخل الاسم وكود الدخول وكلمة المرور');
-  }
-
-  if (!db) return msg('تعذر الاتصال بقاعدة البيانات');
-
-  setBusy(true);
-
-  try {
-    const { data: sessionData, error: sessionError } =
-      await db.auth.getSession();
-    console.log("ADMIN SESSION:", sessionData.session?.user?.id);
-
-    if (sessionError || !sessionData.session) {
-      setBusy(false);
-      return msg('انتهت جلسة الإدارة، سجّل الدخول من جديد');
+    if (!loginEmail) {
+      return msg('كود الدخول غير صالح');
     }
 
-    const { data, error } = await db.functions.invoke(
-      'rapid-function',
-      {
-        body: {
-          name: name.trim(),
-          phone: phone.trim(),
-          login_code: loginCode.trim(),
-          password: marketerPassword
-        },
-        headers: {
-          Authorization: `Bearer ${sessionData.session.access_token}`
-        }
+    setBusy(true);
+
+    try {
+      const { error } = await db.auth.signInWithPassword({
+        email: loginEmail,
+        password: password
+      });
+
+      if (error) {
+        msg('كود الدخول أو كلمة المرور غير صحيحة');
       }
-    );
 
-    setBusy(false);
+    } catch (error) {
+      msg('حدث خطأ أثناء تسجيل الدخول: ' + error.message);
 
-    if (error) {
-  let details = error.message;
+    } finally {
+      setBusy(false);
+    }
+  };
 
-  try {
-    const result = await error.context.json();
-    details = result.error || result.message || JSON.stringify(result);
-  } catch (e) {}
+  const addMarketer = async e => {
+    e.preventDefault();
 
-  setBusy(false);
-  return msg('سبب الخطأ: ' + details);
-}
-    if (!data?.success) {
-      return msg(data?.error || data?.message || 'تعذر إنشاء الحساب');
+    if (!name.trim() || !loginCode.trim() || !marketerPassword) {
+      return msg('أدخل الاسم وكود الدخول وكلمة المرور');
     }
 
-    msg('تم إنشاء حساب المسوقة بنجاح');
+    if (!db) return msg('تعذر الاتصال بقاعدة البيانات');
 
-    setName('');
-    setPhone('');
-    setLoginCode('');
-    setMarketerPassword('');
+    setBusy(true);
 
-    await load();
-  } catch (err) {
-    setBusy(false);
-    msg('حدث خطأ: ' + err.message);
-  }
-};
+    try {
+      const { data: sessionData, error: sessionError } =
+        await db.auth.getSession();
+
+      if (sessionError || !sessionData.session) {
+        setBusy(false);
+        return msg('انتهت جلسة الإدارة، سجّل الدخول من جديد');
+      }
+
+      const { data, error } = await db.functions.invoke(
+        'rapid-function',
+        {
+          body: {
+            name: name.trim(),
+            phone: phone.trim(),
+            login_code: loginCode.trim(),
+            password: marketerPassword
+          },
+          headers: {
+            Authorization: `Bearer ${sessionData.session.access_token}`
+          }
+        }
+      );
+
+      if (error) {
+        let details = error.message;
+
+        try {
+          const result = await error.context.json();
+          details = result.error || result.message || JSON.stringify(result);
+        } catch (e) {}
+
+        setBusy(false);
+        return msg('سبب الخطأ: ' + details);
+      }
+
+      if (!data?.success) {
+        setBusy(false);
+        return msg(data?.error || data?.message || 'تعذر إنشاء الحساب');
+      }
+
+      await sendSiteNotification(
+        'مسوقة جديدة',
+        `تم إنشاء حساب المسوقة: ${name.trim()}`
+      );
+
+      msg('تم إنشاء حساب المسوقة بنجاح');
+
+      setName('');
+      setPhone('');
+      setLoginCode('');
+      setMarketerPassword('');
+
+      await load();
+
+    } catch (err) {
+      msg('حدث خطأ: ' + err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const addOrder=async e=>{
     e.preventDefault();
@@ -418,7 +521,11 @@ const addMarketer = async e => {
       return msg('راجع بيانات الزبون والبيع والعمولة');
     }
 
-    const {error}=await db.from('orders').insert({
+    if (!profile?.id) {
+      return msg('تعذر تحديد حساب المسوقة');
+    }
+
+    const {data:newOrder,error}=await db.from('orders').insert({
       customer_name:customerName.trim(),
       customer_phone:customerPhone.trim(),
       city:city.trim(),
@@ -426,10 +533,41 @@ const addMarketer = async e => {
       product:product.trim(),
       sale_amount:s,
       requested_commission:c,
-      order_date:date
-    });
+      order_date:date,
+      marketer_id:profile.id
+    }).select('id').single();
 
     if(error)return msg('تعذر تسجيل الطلبية: '+error.message);
+
+    // إرسال إشعار الإدارة عن الطلبية المسجلة
+    try {
+      const {data:sessionData} = await db.auth.getSession();
+      const token = sessionData?.session?.access_token;
+
+      if (token && newOrder?.id) {
+        const response = await fetch(
+          `${url}/functions/v1/site-notifications`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'apikey': key,
+              'Authorization': `Bearer ${token}`
+            },
+            body: JSON.stringify({
+              action: 'new_order',
+              order_id: newOrder.id
+            })
+          }
+        );
+
+        if (!response.ok) {
+          console.error('New order notification failed:', await response.text());
+        }
+      }
+    } catch (notificationError) {
+      console.error('Notification error:', notificationError);
+    }
 
     setCustomerName('');
     setCustomerPhone('');
@@ -454,8 +592,13 @@ const addMarketer = async e => {
         approved_by:ADMIN_ID
       })
       .eq('id',o.id);
-await sendSiteNotification("تم اعتماد طلبية", `تم اعتماد طلبية ${o.product} للزبون ${o.customer_name}`);
+
     if(error)return msg('تعذر اعتماد الطلبية: '+error.message);
+
+    await sendSiteNotification(
+      'تم اعتماد طلبية',
+      `تم اعتماد طلبية ${o.product} للزبون ${o.customer_name}`
+    );
 
     msg('تم اعتماد الطلبية والعمولة');
     load('admin',null);
@@ -474,7 +617,12 @@ await sendSiteNotification("تم اعتماد طلبية", `تم اعتماد ط
       .eq('id',o.id);
 
     if(error)return msg('تعذر رفض الطلبية: '+error.message);
-await sendSiteNotification("تم رفض طلبية", `تم رفض طلبية ${o.product} للزبون ${o.customer_name}`);
+
+    await sendSiteNotification(
+      'تم رفض طلبية',
+      `تم رفض طلبية ${o.product} للزبون ${o.customer_name}`
+    );
+
     msg('تم رفض الطلبية');
     load('admin',null);
   };
@@ -501,7 +649,12 @@ await sendSiteNotification("تم رفض طلبية", `تم رفض طلبية ${o
     if(error)return msg('تعذر تسجيل الدفعة: '+error.message);
 
     setPayAmount('');
-    await sendSiteNotification("دفعة جديدة", `تم تسجيل دفعة بقيمة ${money(amount)} للمسوقة ${marketers.find(m=>m.id===payMarketer)?.name||''}`);
+
+    await sendSiteNotification(
+      'دفعة جديدة',
+      `تم تسجيل دفعة بقيمة ${money(amount)} للمسوقة ${marketers.find(m=>m.id===payMarketer)?.name||''}`
+    );
+
     msg('تم تسجيل الدفعة');
     load('admin',null);
   };
@@ -662,6 +815,13 @@ await sendSiteNotification("تم رفض طلبية", `تم رفض طلبية ${o
       {tab==='settings' && <>
         <section className="panel">
           <h2>إعدادات الإدارة</h2>
+
+          <h3>إشعارات الهاتف</h3>
+          <p className="hint">{pushStatus}</p>
+          <button type="button" onClick={enablePush} disabled={busy}>
+            تفعيل إشعارات الهاتف
+          </button>
+
           <h3>تغيير كلمة المرور</h3>
 
           <form onSubmit={changeAdminPassword}>
