@@ -9,6 +9,34 @@ const db = url && key ? createClient(url,key) : null;
 
 const ADMIN_ID = '710cd535-ef6a-426c-8a8d-5556d5ad903f';
 
+async function sendSiteNotification(title, message) {
+  try {
+    const { data } = await db.auth.getSession();
+    const token = data?.session?.access_token;
+
+    if (!token) return;
+
+    await fetch(
+      `${url}/functions/v1/site-notifications`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "apikey": key,
+          "Authorization": `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          action: "notify",
+          title,
+          message,
+        }),
+      }
+    );
+  } catch (error) {
+    console.error("Notification error:", error);
+  }
+}
+
 const money = n =>
   (Number(n)||0).toLocaleString('ar-LY',{maximumFractionDigits:2})+' د.ل';
 
